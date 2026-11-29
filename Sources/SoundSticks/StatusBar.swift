@@ -8,7 +8,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let app: AppController
     private var statusItem: NSStatusItem?
     private let menu = NSMenu()
-    private var hostingView: NSHostingView<AnyView>?
+    private let panelItem = NSMenuItem()
+    private var isMenuOpen = false
 
     init(app: AppController) {
         self.app = app
@@ -29,16 +30,8 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         item.button?.image = Self.icon
         statusItem = item
 
-        let panel = MainPanel(openSettings: { [weak self] in self?.openSettings() })
-            .environment(app.model)
-            .environment(app.prefs)
-            .environment(app.automation)
-        let hosting = NSHostingView(rootView: AnyView(panel))
-        hosting.frame.size = hosting.fittingSize
-        hostingView = hosting
-
-        let panelItem = NSMenuItem()
-        panelItem.view = hosting
+        // The panel view is built when the menu opens and released when it closes,
+        // so the SwiftUI view graph only occupies memory while it is visible.
         menu.addItem(panelItem)
         menu.addItem(.separator())
         let settings = NSMenuItem(title: "Settings…", action: #selector(settingsAction), keyEquivalent: ",")
@@ -54,47 +47,44 @@ final class StatusBarController: NSObject, NSMenuDelegate {
 
     func openSettings() {
         menu.cancelTracking()
-        app.settingsWindow.show()
+        // Accessory (LSUIElement) app: activate first so the Settings window comes to the front.
+        NSApp.activate()
+        app.openSettingsAction?()
     }
 
     // MARK: NSMenuDelegate
 
+    private func makePanelView() -> NSView {
+        let panel = MainPanel()
+            .environment(app.model)
+            .environment(app.prefs)
+            .environment(app.automation)
+        let hosting = NSHostingView(rootView: panel)
+        hosting.frame.size = hosting.fittingSize
+        return hosting
+    }
+
+    nonisolated func menuNeedsUpdate(_ menu: NSMenu) {
+        MainActor.assumeIsolated {
+            if panelItem.view == nil { panelItem.view = makePanelView() }
+        }
+    }
+
     nonisolated func menuWillOpen(_ menu: NSMenu) {
         MainActor.assumeIsolated {
-            if let hosting = hostingView { hosting.frame.size = hosting.fittingSize }
+            isMenuOpen = true
             app.model.panelOpened()
         }
     }
 
     nonisolated func menuDidClose(_ menu: NSMenu) {
-        MainActor.assumeIsolated { app.model.panelClosed() }
-    }
-}
-
-/// Plain AppKit window hosting the SwiftUI settings (the app has no Dock icon or main menu).
-@MainActor
-final class SettingsWindowController {
-    private let app: AppController
-    private var window: NSWindow?
-
-    init(app: AppController) {
-        self.app = app
-    }
-
-    func show() {
-        if window == nil {
-            let view = SettingsView()
-                .environment(app.model)
-                .environment(app.prefs)
-                .environment(app.automation)
-            let w = NSWindow(contentViewController: NSHostingController(rootView: view))
-            w.title = "SoundSticks Settings"
-            w.styleMask = [.titled, .closable, .miniaturizable]
-            w.isReleasedWhenClosed = false
-            w.center()
-            window = w
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
+        MainActor.assumeIsolated {
+            isMenuOpen = false
+            app.model.panelClosed()
+            // Release after menu tracking fully unwinds.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.isMenuOpen else { return }
+                self.panelItem.view = nil
+            }        }
     }
 }

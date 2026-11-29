@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 extension Color {
@@ -38,17 +39,19 @@ struct GradientSlider<Track: ShapeStyle>: View {
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
-            let knob: CGFloat = 18
+            // Knob matches the system slider at regular size on macOS 26: a 20×16 pt capsule.
+            let knob: CGFloat = 20
             let shown = dragValue ?? Double(value)
             let x = (width - knob) * shown / 100
             ZStack(alignment: .leading) {
                 Capsule().fill(track)
-                    .frame(height: 10)
+                    .frame(height: 8)
                     .overlay(Capsule().strokeBorder(.black.opacity(0.12)))
-                Circle()
+                Capsule()
                     .fill(.white)
-                    .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                    .frame(width: knob, height: knob)
+                    .overlay(Capsule().strokeBorder(.black.opacity(0.08), lineWidth: 0.5))
+                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 0.5)
+                    .frame(width: knob, height: 16)
                     .offset(x: x)
             }
             .frame(maxHeight: .infinity)
@@ -72,54 +75,89 @@ struct GradientSlider<Track: ShapeStyle>: View {
     }
 }
 
-/// Vertical EQ fader, -12…+12 app steps (±6 dB).
+/// Vertical EQ fader, -12…+12 app steps (±6 dB): a system NSSlider with a 0 dB tick mark.
 struct EQFader: View {
     let step: Int
     let index: Int
     let onChange: (Int) -> Void
 
-    @State private var dragStep: Int?
-
     var body: some View {
-        let shown = dragStep ?? step
         VStack(spacing: 4) {
-            Text(formatted(shown))
-                .font(.system(size: 10, weight: .medium).monospacedDigit())
-                .foregroundStyle(shown == 0 ? .secondary : .primary)
-            GeometryReader { geo in
-                let h = geo.size.height
-                let knob: CGFloat = 14
-                let y = (h - knob) * (1 - CGFloat(shown + 12) / 24)
-                ZStack(alignment: .top) {
-                    Capsule().fill(.quaternary).frame(width: 4)
-                    Rectangle().fill(.tertiary).frame(width: 10, height: 1).offset(y: h / 2)
-                    Circle()
-                        .fill(.white)
-                        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                        .frame(width: knob, height: knob)
-                        .offset(y: y)
-                }
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { g in
-                            let ratio = 1 - min(1, max(0, (g.location.y - knob / 2) / (h - knob)))
-                            let s = Int((ratio * 24).rounded()) - 12
-                            if s != dragStep { onChange(s) }
-                            dragStep = s
-                        }
-                        .onEnded { _ in dragStep = nil }
-                )
-                .onTapGesture(count: 2) { onChange(0) }
-            }
-            .frame(height: 96)
-            Text(EQ.labels[index]).font(.system(size: 10)).foregroundStyle(.secondary)
+            Text(formatted(step))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(step == 0 ? .secondary : .primary)
+            VerticalSlider(value: step, range: -12...12, onChange: onChange)
+                .frame(height: 96)
+            Text(EQ.labels[index]).font(.caption).foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity)
     }
 
     private func formatted(_ s: Int) -> String {
         let db = Double(EQ.gain(index: index, step: s))
         return db == 0 ? "0" : String(format: "%+.1f", db)
+    }
+}
+
+/// System vertical NSSlider with integer steps.
+struct VerticalSlider: NSViewRepresentable {
+    let value: Int
+    let range: ClosedRange<Int>
+    let onChange: (Int) -> Void
+
+    func makeNSView(context: Context) -> NSSlider {
+        let slider = NSSlider(value: Double(value), minValue: Double(range.lowerBound), maxValue: Double(range.upperBound),
+                              target: context.coordinator, action: #selector(Coordinator.changed(_:)))
+        slider.isVertical = true
+        slider.isContinuous = true
+        slider.numberOfTickMarks = 3  // bottom, 0 dB, top
+        return slider
+    }
+
+    func updateNSView(_ slider: NSSlider, context: Context) {
+        context.coordinator.onChange = onChange
+        if Int(slider.doubleValue.rounded()) != value { slider.doubleValue = Double(value) }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(onChange: onChange) }
+
+    final class Coordinator: NSObject {
+        var onChange: (Int) -> Void
+        private var last: Int?
+        init(onChange: @escaping (Int) -> Void) { self.onChange = onChange }
+
+        @objc func changed(_ slider: NSSlider) {
+            let v = Int(slider.doubleValue.rounded())
+            if v != last { last = v; onChange(v) }
+            if NSApp.currentEvent?.type == .leftMouseUp { last = nil }
+        }
+    }
+}
+
+/// System NSSegmentedControl with segments filling the full width.
+struct SegmentedControl: NSViewRepresentable {
+    let labels: [String]
+    let selected: Int
+    let onSelect: (Int) -> Void
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl(labels: labels, trackingMode: .selectOne,
+                                         target: context.coordinator, action: #selector(Coordinator.changed(_:)))
+        control.segmentDistribution = .fillEqually
+        control.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.onSelect = onSelect
+        if control.selectedSegment != selected { control.selectedSegment = selected }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(onSelect: onSelect) }
+
+    final class Coordinator: NSObject {
+        var onSelect: (Int) -> Void
+        init(onSelect: @escaping (Int) -> Void) { self.onSelect = onSelect }
+        @objc func changed(_ control: NSSegmentedControl) { onSelect(control.selectedSegment) }
     }
 }

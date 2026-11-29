@@ -3,10 +3,9 @@ import SwiftUI
 /// Control panel shown inside the status-bar menu. Layout follows the system menu-bar menus
 /// (Sound, Wi-Fi): bold title, secondary section headers, separators, no nested cards.
 struct MainPanel: View {
-    let openSettings: () -> Void
-
     @Environment(SpeakerModel.self) private var model
     @Environment(Automation.self) private var automation
+    @Environment(\.openSettings) private var openSettings
 
     private var loaded: Bool { model.state.lightOn != nil }
     private let inset: CGFloat = 14
@@ -23,6 +22,8 @@ struct MainPanel: View {
         .padding(.top, 6)
         .padding(.bottom, 4)
         .frame(width: 300)
+        // The "Settings…" menu item is AppKit; it needs SwiftUI's action to open the Settings scene.
+        .onAppear { AppController.shared.openSettingsAction = openSettings }
     }
 
     private var separator: some View {
@@ -31,7 +32,7 @@ struct MainPanel: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 13, weight: .semibold))
+            .font(.body.weight(.semibold))
             .foregroundStyle(.secondary)
     }
 
@@ -39,14 +40,14 @@ struct MainPanel: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("SoundSticks 5").font(.system(size: 13, weight: .bold))
+            Text("SoundSticks 5").font(.headline)
             Spacer()
             if model.isRefreshing || model.isBusy {
                 ProgressView().controlSize(.mini)
             }
             Circle().fill(statusColor).frame(width: 6, height: 6)
             Text(statusText)
-                .font(.system(size: 11))
+                .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -60,10 +61,9 @@ struct MainPanel: View {
             Image(systemName: "speaker.fill").foregroundStyle(.secondary)
             Slider(value: Binding(get: { Double(model.state.volume ?? 0) },
                                   set: { model.setVolume(Int($0.rounded())) }), in: 0...100)
-                .controlSize(.small)
             Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
         }
-        .font(.system(size: 11))
+        .font(.system(size: 14))
         .padding(.horizontal, inset)
         .disabled(model.state.volume == nil)
     }
@@ -99,7 +99,7 @@ struct MainPanel: View {
                 sectionHeader("Lights")
                 Spacer()
                 Toggle("", isOn: Binding(get: { state.lightOn ?? false }, set: { model.setLightOn($0) }))
-                    .toggleStyle(.switch).labelsHidden().controlSize(.mini)
+                    .toggleStyle(.switch).labelsHidden()
             }
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
@@ -110,7 +110,7 @@ struct MainPanel: View {
 
             sliderRow("Color", value: state.currentColor) {
                 Button("Reset") { model.resetColor() }
-                    .buttonStyle(.plain).foregroundStyle(.secondary)
+                    .buttonStyle(.borderless)
             }
             GradientSlider(value: state.currentColor ?? theme.defaultColor, track: theme.gradient, enabled: loaded) {
                 model.setColor($0)
@@ -124,16 +124,16 @@ struct MainPanel: View {
                 model.setBrightness($0)
             }
 
-            Picker("", selection: Binding(get: { state.speed ?? .medium }, set: { model.setSpeed($0) })) {
-                ForEach(LightSpeed.allCases) { Text($0.name).tag($0) }
+            // System segmented control; SwiftUI's Picker can't stretch its segments to the full width.
+            SegmentedControl(labels: LightSpeed.allCases.map(\.name),
+                             selected: LightSpeed.allCases.firstIndex(of: state.speed ?? .medium) ?? 1) {
+                model.setSpeed(LightSpeed.allCases[$0])
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
+            .controlSize(.large)  // capsule shape on macOS 26
 
             if !automation.nextEventDescription.isEmpty, automation.nextEventDescription != "Off" {
                 Label(automation.nextEventDescription, systemImage: "sun.horizon")
-                    .font(.system(size: 11))
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }
@@ -148,7 +148,7 @@ struct MainPanel: View {
                 .frame(height: 36)
                 .overlay(
                     Text(t.name)
-                        .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                        .font(.subheadline.weight(selected ? .semibold : .regular))
                         .foregroundStyle(selected ? .white : .black.opacity(0.65))
                         .shadow(color: .black.opacity(selected ? 0.4 : 0), radius: 2)
                 )
@@ -162,11 +162,11 @@ struct MainPanel: View {
 
     private func sliderRow<Accessory: View>(_ title: String, value: Int?, @ViewBuilder accessory: () -> Accessory) -> some View {
         HStack(spacing: 8) {
-            Text(title).font(.system(size: 12))
+            Text(title).font(.callout)
             Spacer()
-            accessory().font(.system(size: 11))
+            accessory().font(.subheadline)
             Text(value.map(String.init) ?? "–")
-                .font(.system(size: 11).monospacedDigit())
+                .font(.subheadline.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
         .padding(.bottom, -4)
@@ -181,9 +181,8 @@ struct MainPanel: View {
                 sectionHeader("Equalizer")
                 Spacer()
                 Button("Reset") { model.setEQ(Array(repeating: 0, count: 7)) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .buttonStyle(.borderless)
+                    .font(.subheadline)
             }
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in

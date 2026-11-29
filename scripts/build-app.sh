@@ -2,7 +2,10 @@
 # Builds dist/SoundSticks.app (release, Apple silicon). Usage: scripts/build-app.sh [--install]
 set -euo pipefail
 cd "$(dirname "$0")/.."
-swift build -c release --arch arm64
+# SwiftPM stamps the deployment target (14.0) as the SDK version, which makes macOS 26 run the app in
+# compatibility mode with pre-Liquid Glass controls. Record the real SDK version instead.
+SDK_VERSION=$(xcrun --sdk macosx --show-sdk-version)
+swift build -c release --arch arm64 -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$SDK_VERSION"
 APP=dist/SoundSticks.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

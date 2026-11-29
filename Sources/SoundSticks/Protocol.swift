@@ -147,7 +147,7 @@ enum LightTheme: UInt8, CaseIterable, Identifiable {
 enum LightSpeed: UInt8, CaseIterable, Identifiable {
     case low = 1, medium = 2, high = 3
     var id: UInt8 { rawValue }
-    var name: String { ["", "Low", "Medium", "High"][Int(rawValue)] }
+    var name: String { ["", "Slow", "Normal", "Fast"][Int(rawValue)] }
 }
 
 enum AutoOff: Int, CaseIterable, Identifiable {

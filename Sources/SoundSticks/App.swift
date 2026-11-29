@@ -9,7 +9,8 @@ final class AppController {
     lazy var automation = Automation(model: model, prefs: prefs)
     let location = LocationProvider()
     lazy var statusBar = StatusBarController(app: self)
-    lazy var settingsWindow = SettingsWindowController(app: self)
+    /// Captured from the panel's SwiftUI environment; opens the Settings scene.
+    var openSettingsAction: OpenSettingsAction?
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -34,8 +35,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct SoundSticksApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
-    // The UI lives in the status-bar menu (StatusBarController) and the settings window controller.
+    // The control panel lives in the status-bar menu (StatusBarController).
     var body: some Scene {
-        Settings { EmptyView() }
+        Settings {
+            SettingsView()
+                .environment(AppController.shared.model)
+                .environment(AppController.shared.prefs)
+                .environment(AppController.shared.automation)
+        }
     }
 }
