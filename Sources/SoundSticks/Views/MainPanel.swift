@@ -1,58 +1,81 @@
 import SwiftUI
 
+/// Control panel shown inside the status-bar menu. Layout follows the system menu-bar menus
+/// (Sound, Wi-Fi): bold title, secondary section headers, separators, no nested cards.
 struct MainPanel: View {
+    let openSettings: () -> Void
+
     @Environment(SpeakerModel.self) private var model
     @Environment(Automation.self) private var automation
-    @Environment(\.openWindow) private var openWindow
 
     private var loaded: Bool { model.state.lightOn != nil }
+    private let inset: CGFloat = 14
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             header
-            lights
             volume
+            separator
+            lights
+            separator
             equalizer
-            footer
         }
-        .padding(12)
-        .frame(width: 340)
-        .background(WindowKeyObserver { isOpen in isOpen ? model.panelOpened() : model.panelClosed() })
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+        .frame(width: 300)
     }
 
-    // MARK: Header
+    private var separator: some View {
+        Divider().padding(.horizontal, inset).padding(.vertical, 8)
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.secondary)
+    }
+
+    // MARK: Header + volume (like the system Sound menu)
 
     private var header: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("SoundSticks 5").font(.title3.weight(.semibold))
-                HStack(spacing: 5) {
-                    Circle().fill(statusColor).frame(width: 7, height: 7)
-                    Text(statusText).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("SoundSticks 5").font(.system(size: 13, weight: .bold))
             Spacer()
             if model.isRefreshing || model.isBusy {
-                ProgressView().controlSize(.small)
+                ProgressView().controlSize(.mini)
             }
-            Button {
-                Task { await model.refresh() }
-            } label: {
-                Image(systemName: "arrow.clockwise")
-            }
-            .buttonStyle(.borderless)
-            .help("Reload state from speakers")
+            Circle().fill(statusColor).frame(width: 6, height: 6)
+            Text(statusText)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
+        .padding(.horizontal, inset)
+        .padding(.bottom, 8)
+        .help(model.lastError ?? "")
+    }
+
+    private var volume: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "speaker.fill").foregroundStyle(.secondary)
+            Slider(value: Binding(get: { Double(model.state.volume ?? 0) },
+                                  set: { model.setVolume(Int($0.rounded())) }), in: 0...100)
+                .controlSize(.small)
+            Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
+        }
+        .font(.system(size: 11))
+        .padding(.horizontal, inset)
+        .disabled(model.state.volume == nil)
     }
 
     private var statusText: String {
-        if let error = model.lastError { return error }
+        if model.lastError != nil { return "Error" }
         switch model.status {
         case .idle: return loaded ? "Ready" : "Not connected"
         case .searching: return "Searching…"
         case .connecting: return "Connecting…"
         case .connected: return "Connected"
-        case .unavailable(let reason): return reason
+        case .unavailable: return "Unavailable"
         }
     }
 
@@ -71,40 +94,29 @@ struct MainPanel: View {
     private var lights: some View {
         let state = model.state
         let theme = state.theme ?? .ocean
-        return SectionCard(title: "Lights", trailing: AnyView(
-            Toggle("", isOn: Binding(get: { state.lightOn ?? false }, set: { model.setLightOn($0) }))
-                .toggleStyle(.switch).labelsHidden().controlSize(.small)
-        )) {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                sectionHeader("Lights")
+                Spacer()
+                Toggle("", isOn: Binding(get: { state.lightOn ?? false }, set: { model.setLightOn($0) }))
+                    .toggleStyle(.switch).labelsHidden().controlSize(.mini)
+            }
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                 ForEach(LightTheme.allCases) { t in
-                    Button { model.selectTheme(t) } label: {
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(t.tileGradient)
-                            .frame(height: 46)
-                            .overlay(
-                                Text(t.name)
-                                    .font(.system(size: 11, weight: state.theme == t ? .bold : .medium))
-                                    .foregroundStyle(state.theme == t ? .white : .black.opacity(0.65))
-                                    .shadow(color: .black.opacity(state.theme == t ? 0.4 : 0), radius: 2)
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .strokeBorder(state.theme == t ? Color.accentColor : .clear, lineWidth: 2.5)
-                            )
-                    }
-                    .buttonStyle(.plain)
+                    themeTile(t, selected: state.theme == t)
                 }
             }
 
-            labeled("Color", value: state.currentColor.map(String.init)) {
+            sliderRow("Color", value: state.currentColor) {
                 Button("Reset") { model.resetColor() }
-                    .buttonStyle(.borderless).font(.caption)
+                    .buttonStyle(.plain).foregroundStyle(.secondary)
             }
             GradientSlider(value: state.currentColor ?? theme.defaultColor, track: theme.gradient, enabled: loaded) {
                 model.setColor($0)
             }
 
-            labeled("Brightness", value: state.brightness.map(String.init))
+            sliderRow("Brightness", value: state.brightness) { EmptyView() }
             GradientSlider(value: state.brightness ?? 50,
                            track: LinearGradient(colors: [Color(hex: 0x93969D), Color(hex: 0xFAF7F3)],
                                                  startPoint: .leading, endPoint: .trailing),
@@ -112,74 +124,74 @@ struct MainPanel: View {
                 model.setBrightness($0)
             }
 
-            Picker("Speed", selection: Binding(get: { state.speed ?? .medium }, set: { model.setSpeed($0) })) {
+            Picker("", selection: Binding(get: { state.speed ?? .medium }, set: { model.setSpeed($0) })) {
                 ForEach(LightSpeed.allCases) { Text($0.name).tag($0) }
             }
             .pickerStyle(.segmented)
-            .disabled(!loaded)
+            .labelsHidden()
+            .controlSize(.small)
 
             if !automation.nextEventDescription.isEmpty, automation.nextEventDescription != "Off" {
-                Label("Sun schedule: \(automation.nextEventDescription)", systemImage: "sun.horizon")
-                    .font(.caption).foregroundStyle(.secondary)
+                Label(automation.nextEventDescription, systemImage: "sun.horizon")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
             }
         }
+        .padding(.horizontal, inset)
         .disabled(!loaded)
     }
 
-    // MARK: Volume
-
-    private var volume: some View {
-        SectionCard(title: "Volume", trailing: AnyView(
-            Text(model.state.volume.map(String.init) ?? "–").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-        )) {
-            HStack {
-                Image(systemName: "speaker.fill").foregroundStyle(.secondary)
-                Slider(value: Binding(get: { Double(model.state.volume ?? 0) },
-                                      set: { model.setVolume(Int($0.rounded())) }), in: 0...100)
-                Image(systemName: "speaker.wave.3.fill").foregroundStyle(.secondary)
-            }
+    private func themeTile(_ t: LightTheme, selected: Bool) -> some View {
+        Button { model.selectTheme(t) } label: {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(t.tileGradient)
+                .frame(height: 36)
+                .overlay(
+                    Text(t.name)
+                        .font(.system(size: 11, weight: selected ? .semibold : .regular))
+                        .foregroundStyle(selected ? .white : .black.opacity(0.65))
+                        .shadow(color: .black.opacity(selected ? 0.4 : 0), radius: 2)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2)
+                )
         }
-        .disabled(model.state.volume == nil)
+        .buttonStyle(.plain)
+    }
+
+    private func sliderRow<Accessory: View>(_ title: String, value: Int?, @ViewBuilder accessory: () -> Accessory) -> some View {
+        HStack(spacing: 8) {
+            Text(title).font(.system(size: 12))
+            Spacer()
+            accessory().font(.system(size: 11))
+            Text(value.map(String.init) ?? "–")
+                .font(.system(size: 11).monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .padding(.bottom, -4)
     }
 
     // MARK: EQ
 
     private var equalizer: some View {
         let steps = model.state.eqSteps ?? Array(repeating: 0, count: 7)
-        return SectionCard(title: "Equalizer", trailing: AnyView(
-            Button("Reset") { model.setEQ(Array(repeating: 0, count: 7)) }
-                .buttonStyle(.borderless).font(.caption)
-        )) {
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                sectionHeader("Equalizer")
+                Spacer()
+                Button("Reset") { model.setEQ(Array(repeating: 0, count: 7)) }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { i in
                     EQFader(step: steps[i], index: i) { model.setEQ(band: i, step: $0) }
                 }
             }
         }
+        .padding(.horizontal, inset)
         .disabled(model.state.eqSteps == nil)
-    }
-
-    // MARK: Footer
-
-    private var footer: some View {
-        HStack {
-            Button("Settings…") {
-                openWindow(id: "settings")
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            Spacer()
-            Button("Quit") { NSApp.terminate(nil) }
-        }
-        .buttonStyle(.borderless)
-        .font(.callout)
-    }
-
-    private func labeled(_ title: String, value: String?, @ViewBuilder accessory: () -> some View = { EmptyView() }) -> some View {
-        HStack {
-            Text(title).font(.subheadline)
-            Spacer()
-            accessory()
-            Text(value ?? "–").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-        }
     }
 }
