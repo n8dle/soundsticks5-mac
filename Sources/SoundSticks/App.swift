@@ -32,6 +32,14 @@ struct SoundSticksApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     private let app = AppController.shared
 
+    private static let menuBarIcon: NSImage = {
+        let config = NSImage.SymbolConfiguration.preferringMonochrome()
+        let image = NSImage(systemSymbolName: "homepod.fill", accessibilityDescription: "SoundSticks")?
+            .withSymbolConfiguration(config) ?? NSImage()
+        image.isTemplate = true
+        return image
+    }()
+
     var body: some Scene {
         MenuBarExtra {
             MainPanel()
@@ -39,7 +47,8 @@ struct SoundSticksApp: App {
                 .environment(app.prefs)
                 .environment(app.automation)
         } label: {
-            Image(systemName: "homepod.fill")
+            // Force monochrome: homepod.fill otherwise draws with hierarchical layers.
+            Image(nsImage: Self.menuBarIcon)
         }
         .menuBarExtraStyle(.window)
 
