@@ -1,110 +1,131 @@
-// Renders the app icon (glass subwoofer dome + two satellite sticks) to a 1024×1024 PNG.
+// Renders the app icon — white line drawing of a 2.1 speaker set on black — to a 1024×1024 PNG.
 // Usage: swift scripts/make-icon.swift out.png
 import AppKit
 
 let size: CGFloat = 1024
 let out = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "icon.png"
 
-func color(_ hex: UInt32, _ alpha: CGFloat = 1) -> NSColor {
-    NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-            blue: CGFloat(hex & 0xFF) / 255, alpha: alpha)
-}
-
 let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size), pixelsHigh: Int(size), bitsPerSample: 8,
                            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
                            bytesPerRow: 0, bitsPerPixel: 0)!
 NSGraphicsContext.saveGraphicsState()
 NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-let ctx = NSGraphicsContext.current!.cgContext
 
-// Background squircle (macOS icon grid: 824 pt body, 100 pt margin).
-let body = NSRect(x: 100, y: 100, width: 824, height: 824)
-let bg = NSBezierPath(roundedRect: body, xRadius: 185, yRadius: 185)
+// Background squircle (macOS icon grid: 824 pt body, 100 pt margin) with a soft drop shadow.
+let bg = NSBezierPath(roundedRect: NSRect(x: 100, y: 100, width: 824, height: 824), xRadius: 185, yRadius: 185)
 NSGraphicsContext.saveGraphicsState()
 let shadow = NSShadow()
-shadow.shadowColor = color(0x000000, 0.35)
+shadow.shadowColor = NSColor(white: 0, alpha: 0.35)
 shadow.shadowOffset = NSSize(width: 0, height: -12)
 shadow.shadowBlurRadius = 24
 shadow.set()
-color(0x0E1124).setFill()
+NSColor.black.setFill()
 bg.fill()
 NSGraphicsContext.restoreGraphicsState()
-NSGradient(colors: [color(0x232848), color(0x0B0D1C)])!.draw(in: bg, angle: -90)
-
+NSGradient(colors: [NSColor(white: 0.10, alpha: 1), NSColor(white: 0.0, alpha: 1)])!.draw(in: bg, angle: -90)
 bg.addClip()
 
-// Ambient glow behind the dome.
-NSGradient(colors: [color(0xF47C2C, 0.45), color(0xF47C2C, 0)])!
-    .draw(fromCenter: NSPoint(x: 512, y: 400), radius: 0, toCenter: NSPoint(x: 512, y: 400), radius: 380, options: [])
+// Drawing space: 660 × 400 units, y pointing down, centred in the icon.
+let scale: CGFloat = 1.15
+let transform = NSAffineTransform()
+transform.translateX(by: (size - 660 * scale) / 2, yBy: size / 2 + 200 * scale)
+transform.scaleX(by: scale, yBy: -scale)
+transform.concat()
 
-// Surface line.
-color(0xFFFFFF, 0.06).setFill()
-NSBezierPath(rect: NSRect(x: 100, y: 100, width: 824, height: 200)).fill()
+NSColor.white.setStroke()
+let lineWidth: CGFloat = 8.5
 
-// Satellites.
-func satellite(x: CGFloat) {
-    let stick = NSRect(x: x - 34, y: 330, width: 68, height: 400)
-    let path = NSBezierPath(roundedRect: stick, xRadius: 34, yRadius: 34)
-    NSGradient(colors: [color(0xFFFFFF, 0.30), color(0xFFFFFF, 0.10)])!.draw(in: path, angle: 0)
-    color(0xFFFFFF, 0.55).setStroke()
-    path.lineWidth = 5
+func stroke(_ path: NSBezierPath, width: CGFloat = lineWidth) {
+    path.lineWidth = width
+    path.lineCapStyle = .round
+    path.lineJoinStyle = .round
     path.stroke()
-    for i in 0..<4 {
-        let cy = 400 + CGFloat(i) * 82
-        let driver = NSBezierPath(ovalIn: NSRect(x: x - 20, y: cy, width: 40, height: 40))
-        color(0x0B0D1C, 0.75).setFill()
-        driver.fill()
-        color(0xFFFFFF, 0.45).setStroke()
-        driver.lineWidth = 3
-        driver.stroke()
-    }
-    // Stand.
-    color(0xFFFFFF, 0.45).setFill()
-    NSBezierPath(rect: NSRect(x: x - 4, y: 278, width: 8, height: 54)).fill()
-    NSBezierPath(ovalIn: NSRect(x: x - 52, y: 266, width: 104, height: 22)).fill()
 }
-satellite(x: 252)
-satellite(x: 772)
 
-// Subwoofer dome.
+func ellipse(_ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat) -> NSBezierPath {
+    NSBezierPath(ovalIn: NSRect(x: cx - rx, y: cy - ry, width: rx * 2, height: ry * 2))
+}
+
+/// Half of an ellipse: lower half (y down → larger y) when `lower` is true.
+func halfEllipse(_ cx: CGFloat, _ cy: CGFloat, _ rx: CGFloat, _ ry: CGFloat, lower: Bool) -> NSBezierPath {
+    let p = NSBezierPath()
+    p.appendArc(withCenter: .zero, radius: 1, startAngle: 180, endAngle: 0, clockwise: lower)
+    let t = AffineTransform(scaleByX: rx, byY: ry)
+    p.transform(using: t)
+    p.transform(using: AffineTransform(translationByX: cx, byY: cy))
+    return p
+}
+
+// MARK: Satellites
+
+func satellite(_ cx: CGFloat) {
+    // Base puck.
+    stroke(ellipse(cx, 350, 56, 13))
+    let side = NSBezierPath()
+    side.move(to: NSPoint(x: cx - 56, y: 350))
+    side.line(to: NSPoint(x: cx - 56, y: 360))
+    side.append(halfEllipse(cx, 360, 56, 13, lower: true))
+    side.line(to: NSPoint(x: cx + 56, y: 350))
+    stroke(side)
+    // Column (filled so it hides the back edge of the puck).
+    let column = NSBezierPath(roundedRect: NSRect(x: cx - 40, y: 26, width: 80, height: 316), xRadius: 40, yRadius: 40)
+    NSColor.black.setFill()
+    column.fill()
+    stroke(column)
+    // Drivers (double rings).
+    for cy: CGFloat in [96, 166, 236, 304] {
+        stroke(ellipse(cx, cy, 27, 27))
+        stroke(ellipse(cx, cy, 19, 19), width: lineWidth * 0.8)
+    }
+}
+
+satellite(70)
+satellite(590)
+
+// MARK: Subwoofer
+
+// Glass dome.
 let dome = NSBezierPath()
-dome.move(to: NSPoint(x: 350, y: 280))
-dome.line(to: NSPoint(x: 674, y: 280))
-dome.curve(to: NSPoint(x: 724, y: 450), controlPoint1: NSPoint(x: 714, y: 300), controlPoint2: NSPoint(x: 724, y: 380))
-dome.curve(to: NSPoint(x: 512, y: 650), controlPoint1: NSPoint(x: 724, y: 580), controlPoint2: NSPoint(x: 640, y: 650))
-dome.curve(to: NSPoint(x: 300, y: 450), controlPoint1: NSPoint(x: 384, y: 650), controlPoint2: NSPoint(x: 300, y: 580))
-dome.curve(to: NSPoint(x: 350, y: 280), controlPoint1: NSPoint(x: 300, y: 380), controlPoint2: NSPoint(x: 310, y: 300))
-dome.close()
+dome.move(to: NSPoint(x: 228, y: 366))
+dome.curve(to: NSPoint(x: 160, y: 236), controlPoint1: NSPoint(x: 186, y: 340), controlPoint2: NSPoint(x: 160, y: 296))
+dome.curve(to: NSPoint(x: 330, y: 20), controlPoint1: NSPoint(x: 160, y: 110), controlPoint2: NSPoint(x: 222, y: 20))
+dome.curve(to: NSPoint(x: 500, y: 236), controlPoint1: NSPoint(x: 438, y: 20), controlPoint2: NSPoint(x: 500, y: 110))
+dome.curve(to: NSPoint(x: 432, y: 366), controlPoint1: NSPoint(x: 500, y: 296), controlPoint2: NSPoint(x: 474, y: 340))
+stroke(dome)
 
-NSGraphicsContext.saveGraphicsState()
-dome.addClip()
-NSGradient(colors: [color(0xFFFFFF, 0.22), color(0xFFFFFF, 0.06)])!.draw(in: dome, angle: -90)
-// Warm light inside the dome (the "fireplace" theme).
-NSGradient(colors: [color(0xFFD27A), color(0xF47C2C, 0.95), color(0x9D301F, 0.55), color(0x9D301F, 0)],
-           atLocations: [0, 0.35, 0.7, 1], colorSpace: .sRGB)!
-    .draw(fromCenter: NSPoint(x: 512, y: 330), radius: 0, toCenter: NSPoint(x: 512, y: 350), radius: 250, options: [])
-// Inner woofer silhouette.
-color(0x0B0D1C, 0.35).setFill()
-NSBezierPath(ovalIn: NSRect(x: 452, y: 500, width: 120, height: 70)).fill()
-// Glass highlight.
-let highlight = NSBezierPath()
-highlight.move(to: NSPoint(x: 346, y: 500))
-highlight.curve(to: NSPoint(x: 470, y: 620), controlPoint1: NSPoint(x: 352, y: 570), controlPoint2: NSPoint(x: 400, y: 612))
-highlight.lineWidth = 14
-highlight.lineCapStyle = .round
-color(0xFFFFFF, 0.45).setStroke()
-highlight.stroke()
+// Top button.
+stroke(ellipse(330, 24, 15, 4), width: lineWidth * 0.8)
+
+// Woofer bowl: rim (double line) and body.
+stroke(ellipse(330, 244, 158, 30))
+stroke(halfEllipse(330, 258, 158, 30, lower: true))
+stroke(halfEllipse(330, 262, 150, 98, lower: true))
+
+// Inner dome and cap.
+stroke(halfEllipse(330, 221, 100, 62, lower: false))
+stroke(ellipse(330, 168, 40, 11))
+let capSides = NSBezierPath()
+capSides.move(to: NSPoint(x: 290, y: 168))
+capSides.line(to: NSPoint(x: 296, y: 182))
+capSides.move(to: NSPoint(x: 370, y: 168))
+capSides.line(to: NSPoint(x: 364, y: 182))
+stroke(capSides)
+
+// Foot.
+stroke(ellipse(330, 372, 100, 14))
+
+// MARK: Cables
+
+for (start, end, c1, c2) in [
+    (NSPoint(x: 110, y: 318), NSPoint(x: 174, y: 290), NSPoint(x: 140, y: 318), NSPoint(x: 150, y: 290)),
+    (NSPoint(x: 550, y: 318), NSPoint(x: 486, y: 290), NSPoint(x: 520, y: 318), NSPoint(x: 510, y: 290)),
+] {
+    let cable = NSBezierPath()
+    cable.move(to: start)
+    cable.curve(to: end, controlPoint1: c1, controlPoint2: c2)
+    stroke(cable, width: lineWidth * 0.7)
+}
+
 NSGraphicsContext.restoreGraphicsState()
-
-color(0xFFFFFF, 0.6).setStroke()
-dome.lineWidth = 6
-dome.stroke()
-
-// Base ring.
-color(0x05060D, 0.9).setFill()
-NSBezierPath(roundedRect: NSRect(x: 340, y: 264, width: 344, height: 26), xRadius: 13, yRadius: 13).fill()
-
-NSGraphicsContext.restoreGraphicsState()
-_ = ctx
 try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: out))
 print("Wrote \(out)")
