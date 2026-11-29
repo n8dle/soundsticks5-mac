@@ -39,7 +39,7 @@ struct SoundSticksApp: App {
                 .environment(app.prefs)
                 .environment(app.automation)
         } label: {
-            Image(systemName: "hifispeaker.2.fill")
+            Image(systemName: "homepod.fill")
         }
         .menuBarExtraStyle(.window)
 
