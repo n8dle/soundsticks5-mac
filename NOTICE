@@ -1,0 +1,12 @@
+SoundSticks for macOS
+Copyright 2026 n8dle
+
+This product includes protocol knowledge and constants derived from:
+
+- neqq3/soundsticks5-protocol — https://github.com/neqq3/soundsticks5-protocol
+  Code: Apache License 2.0. Documentation: CC BY 4.0.
+- neqq3/soundsticks5-ha — https://github.com/neqq3/soundsticks5-ha
+  Apache License 2.0 (theme colour gradients).
+
+Harman Kardon and SoundSticks are trademarks of HARMAN International.
+This project is not affiliated with, authorized, sponsored, or endorsed by HARMAN.
