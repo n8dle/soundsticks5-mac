@@ -33,7 +33,9 @@ struct SoundSticksApp: App {
     private let app = AppController.shared
 
     private static let menuBarIcon: NSImage = {
-        let config = NSImage.SymbolConfiguration.preferringMonochrome()
+        // Larger than the default menu-bar size so its visual weight matches other status icons.
+        let config = NSImage.SymbolConfiguration(pointSize: 14.75, weight: .medium, scale: .medium)
+            .applying(.preferringMonochrome())
         let image = NSImage(systemSymbolName: "homepod.fill", accessibilityDescription: "SoundSticks")?
             .withSymbolConfiguration(config) ?? NSImage()
         image.isTemplate = true
