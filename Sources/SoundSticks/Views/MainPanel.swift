@@ -148,6 +148,7 @@ struct MainPanel: View {
         return Button { model.selectTheme(t) } label: {
             t.tileBackground
                 .clipShape(shape)
+                .overlay(shape.strokeBorder(.black.opacity(0.12)))  // same faint edge as the slider tracks
                 .frame(height: 36)
                 .overlay(
                     Text(t.name)
