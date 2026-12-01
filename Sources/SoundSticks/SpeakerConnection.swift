@@ -78,6 +78,8 @@ final class SpeakerConnection: NSObject {
     private let notifyID = CBUUID(string: SS5.notifyUUID)
 
     private var peripheral: CBPeripheral?
+    /// Bluetooth name of the connected speakers, when the system knows it.
+    var peripheralName: String? { peripheral?.name }
     private var commandChar: CBCharacteristic?
     private var reassembler = FrameReassembler()
     private var connectTask: Task<Void, Error>?

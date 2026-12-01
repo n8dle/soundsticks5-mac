@@ -48,6 +48,9 @@ final class SpeakerModel {
         connection.keepAlive = false
     }
 
+    /// Bluetooth name, read from the connection on refresh.
+    private(set) var deviceName: String?
+
     func refresh() async {
         isRefreshing = true
         defer { isRefreshing = false }
@@ -57,6 +60,7 @@ final class SpeakerModel {
         enqueue("q.autooff", .query(Command.queryAutoOff, response: SS5.Cmd.autoOffState))
         enqueue("q.eq", .query(Command.queryEQ, response: SS5.Cmd.eqState))
         await drain()
+        if let name = connection.peripheralName, !name.isEmpty { deviceName = name }
     }
 
     /// Waits until every queued command has been sent.
@@ -92,12 +96,14 @@ final class SpeakerModel {
         let color = state.colors[theme] ?? theme.defaultColor
         state.theme = theme
         state.colors[theme] = color
+        state.lightOn = true  // the speakers switch the lights on when a theme is sent
         enqueue("light.theme", .write(Command.themeColor(theme, color), ackFor: SS5.Cmd.lightSet))
     }
 
     func setColor(_ value: Int) {
         guard let theme = state.theme else { return }
         state.colors[theme] = value
+        state.lightOn = true  // same theme command as selectTheme, which switches the lights on
         enqueue("light.theme", .write(Command.themeColor(theme, value), ackFor: SS5.Cmd.lightSet))
     }
 
@@ -140,6 +146,7 @@ final class SpeakerModel {
 
     func rename(_ name: String) {
         guard let frame = Command.rename(name) else { return }
+        deviceName = name
         enqueue("rename", .write(frame, ackFor: SS5.Cmd.rename))
     }
 

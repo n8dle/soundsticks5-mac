@@ -12,17 +12,15 @@ extension LightTheme {
         LinearGradient(colors: sliderHex.map(Color.init(hex:)), startPoint: .leading, endPoint: .trailing)
     }
 
-    var tileGradient: AnyShapeStyle {
-        switch self {
-        case .sunrise:
-            AnyShapeStyle(LinearGradient(colors: [0x7BAAC9, 0xCCDCE5, 0xF5DD9B, 0xEFA76E].map(Color.init(hex:)),
-                                         startPoint: .top, endPoint: .bottom))
-        case .fireplace:
-            AnyShapeStyle(RadialGradient(colors: [0xFFC453, 0xE96B20, 0x9D301F, 0x49292B].map(Color.init(hex:)),
-                                         center: UnitPoint(x: 0.5, y: 0.85), startRadius: 2, endRadius: 60))
-        default:
-            AnyShapeStyle(LinearGradient(colors: sliderHex.map(Color.init(hex:)),
-                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+    /// Tile background: vertical gradient with an elliptical glow behind the label.
+    var tileBackground: some View {
+        let c = tileHex
+        return ZStack {
+            LinearGradient(colors: [Color(hex: c.top), Color(hex: c.bottom)], startPoint: .top, endPoint: .bottom)
+            EllipticalGradient(stops: [.init(color: Color(hex: c.glow), location: 0),
+                                       .init(color: Color(hex: c.glow).opacity(0.85), location: 0.35),
+                                       .init(color: Color(hex: c.glow).opacity(0), location: 1)],
+                               center: UnitPoint(x: 0.5, y: 0.55), endRadiusFraction: 0.75)
         }
     }
 }
@@ -85,7 +83,7 @@ struct EQFader: View {
         VStack(spacing: 4) {
             Text(formatted(step))
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(step == 0 ? .secondary : .primary)
+                .foregroundStyle(.secondary)
             VerticalSlider(value: step, range: -12...12, onChange: onChange)
                 .frame(height: 96)
             Text(EQ.labels[index]).font(.caption).foregroundStyle(.secondary)
@@ -111,6 +109,7 @@ struct VerticalSlider: NSViewRepresentable {
         slider.isVertical = true
         slider.isContinuous = true
         slider.numberOfTickMarks = 3  // bottom, 0 dB, top
+        slider.trackFillColor = .secondaryLabelColor  // match the panel tint instead of the accent colour
         return slider
     }
 
@@ -144,6 +143,7 @@ struct SegmentedControl: NSViewRepresentable {
         let control = NSSegmentedControl(labels: labels, trackingMode: .selectOne,
                                          target: context.coordinator, action: #selector(Coordinator.changed(_:)))
         control.segmentDistribution = .fillEqually
+        control.selectedSegmentBezelColor = .secondaryLabelColor  // match the panel tint instead of the accent colour
         control.setContentHuggingPriority(.defaultLow, for: .horizontal)
         return control
     }
@@ -151,6 +151,7 @@ struct SegmentedControl: NSViewRepresentable {
     func updateNSView(_ control: NSSegmentedControl, context: Context) {
         context.coordinator.onSelect = onSelect
         if control.selectedSegment != selected { control.selectedSegment = selected }
+        control.isEnabled = context.environment.isEnabled
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(onSelect: onSelect) }

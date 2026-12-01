@@ -14,26 +14,23 @@ struct MainPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             volume
-            separator
             lights
-            separator
+                .padding(.top, 16)
             equalizer
+                .padding(.top, 16)
         }
         .padding(.top, 6)
-        .padding(.bottom, 4)
+        .padding(.bottom, 12)  // space before the Settings… item (no separator)
         .frame(width: 300)
+        // Controls use the system secondary label colour instead of the accent blue.
+        .tint(Color(nsColor: .secondaryLabelColor))
         // The "Settings…" menu item is AppKit; it needs SwiftUI's action to open the Settings scene.
         .onAppear { AppController.shared.openSettingsAction = openSettings }
-    }
-
-    private var separator: some View {
-        Divider().padding(.horizontal, inset).padding(.vertical, 8)
     }
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
             .font(.body.weight(.semibold))
-            .foregroundStyle(.secondary)
     }
 
     // MARK: Header + volume (like the system Sound menu)
@@ -96,17 +93,25 @@ struct MainPanel: View {
         let theme = state.theme ?? .ocean
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                sectionHeader("Lights")
+                VStack(alignment: .leading, spacing: 1) {
+                    sectionHeader("Lights")
+                    if !automation.nextEventDescription.isEmpty, automation.nextEventDescription != "Off" {
+                        Text(automation.nextEventDescription)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
                 Toggle("", isOn: Binding(get: { state.lightOn ?? false }, set: { model.setLightOn($0) }))
                     .toggleStyle(.switch).labelsHidden()
             }
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
                 ForEach(LightTheme.allCases) { t in
                     themeTile(t, selected: state.theme == t)
                 }
             }
+            .padding(.horizontal, -3)  // tiles carry a 3 pt ring margin; keep their edges on the panel inset
 
             sliderRow("Color", value: state.currentColor) {
                 Button("Reset") { model.resetColor() }
@@ -118,7 +123,7 @@ struct MainPanel: View {
 
             sliderRow("Brightness", value: state.brightness) { EmptyView() }
             GradientSlider(value: state.brightness ?? 50,
-                           track: LinearGradient(colors: [Color(hex: 0x93969D), Color(hex: 0xFAF7F3)],
+                           track: LinearGradient(colors: [Color(hex: 0xA9ACB1), Color(hex: 0xC8CACC), Color(hex: 0xFAF7F4)],
                                                  startPoint: .leading, endPoint: .trailing),
                            enabled: loaded) {
                 model.setBrightness($0)
@@ -130,34 +135,34 @@ struct MainPanel: View {
                 model.setSpeed(LightSpeed.allCases[$0])
             }
             .controlSize(.large)  // capsule shape on macOS 26
-
-            if !automation.nextEventDescription.isEmpty, automation.nextEventDescription != "Off" {
-                Label(automation.nextEventDescription, systemImage: "sun.horizon")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-            }
+            .disabled(state.theme == .staticLight)  // Solid doesn't animate, so speed has no effect
         }
         .padding(.horizontal, inset)
         .disabled(!loaded)
     }
 
+    /// Gradient tile with a fixed dark label (readable over every theme's light centre).
+    /// The selected tile gets an outer ring with a small gap, in the system label colour.
     private func themeTile(_ t: LightTheme, selected: Bool) -> some View {
-        Button { model.selectTheme(t) } label: {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(t.tileGradient)
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)  // squircle
+        return Button { model.selectTheme(t) } label: {
+            t.tileBackground
+                .clipShape(shape)
                 .frame(height: 36)
                 .overlay(
                     Text(t.name)
-                        .font(.subheadline.weight(selected ? .semibold : .regular))
-                        .foregroundStyle(selected ? .white : .black.opacity(0.65))
-                        .shadow(color: .black.opacity(selected ? 0.4 : 0), radius: 2)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.black.opacity(0.8))
                 )
+                .padding(3)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .strokeBorder(selected ? Color.primary : .clear, lineWidth: 2)
                 )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(t.name) theme")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func sliderRow<Accessory: View>(_ title: String, value: Int?, @ViewBuilder accessory: () -> Accessory) -> some View {
@@ -169,7 +174,7 @@ struct MainPanel: View {
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
-        .padding(.bottom, -4)
+        .padding(.bottom, -7)
     }
 
     // MARK: EQ

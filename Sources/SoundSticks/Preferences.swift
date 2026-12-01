@@ -17,6 +17,8 @@ final class Preferences {
     // Sleep / wake
     var lightsOffOnSleep: Bool { didSet { d.set(lightsOffOnSleep, forKey: "lightsOffOnSleep") } }
     var wakeChimeEnabled: Bool { didSet { d.set(wakeChimeEnabled, forKey: "wakeChimeEnabled") } }
+    /// After waking at the lock screen, do nothing until the password is entered.
+    var waitForUnlock: Bool { didSet { d.set(waitForUnlock, forKey: "waitForUnlock") } }
     /// CoreAudio device UID, "" = automatic (headphone jack, else system default).
     var chimeDeviceUID: String { didSet { d.set(chimeDeviceUID, forKey: "chimeDeviceUID") } }
     var chimeFrequency: Double { didSet { d.set(chimeFrequency, forKey: "chimeFrequency") } }
@@ -32,6 +34,7 @@ final class Preferences {
             "sunriseOffset": 0,
             "lightsOffOnSleep": true,
             "wakeChimeEnabled": true,
+            "waitForUnlock": true,
             "chimeDeviceUID": "",
             "chimeFrequency": 60.0,
             "chimeLevelDB": -13.0,
@@ -44,6 +47,7 @@ final class Preferences {
         sunriseOffsetMinutes = d.integer(forKey: "sunriseOffset")
         lightsOffOnSleep = d.bool(forKey: "lightsOffOnSleep")
         wakeChimeEnabled = d.bool(forKey: "wakeChimeEnabled")
+        waitForUnlock = d.bool(forKey: "waitForUnlock")
         chimeDeviceUID = d.string(forKey: "chimeDeviceUID") ?? ""
         chimeFrequency = d.double(forKey: "chimeFrequency")
         chimeLevelDB = d.double(forKey: "chimeLevelDB")

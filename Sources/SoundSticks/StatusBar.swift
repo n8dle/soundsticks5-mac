@@ -10,16 +10,19 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     private let menu = NSMenu()
     private let panelItem = NSMenuItem()
     private var isMenuOpen = false
+    /// App that was frontmost before the menu activated us; focus goes back to it on close.
+    private var previousApp: NSRunningApplication?
+    private var openingSettings = false
 
     init(app: AppController) {
         self.app = app
     }
 
     static let icon: NSImage = {
-        // Monochrome (homepod.fill is hierarchical by default), sized to match other status icons.
+        // Monochrome template, sized to match other status icons.
         let config = NSImage.SymbolConfiguration(pointSize: 14.75, weight: .medium, scale: .medium)
             .applying(.preferringMonochrome())
-        let image = NSImage(systemSymbolName: "homepod.fill", accessibilityDescription: "SoundSticks")?
+        let image = NSImage(systemSymbolName: "waveform.path", accessibilityDescription: "SoundSticks")?
             .withSymbolConfiguration(config) ?? NSImage()
         image.isTemplate = true
         return image
@@ -33,19 +36,35 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         // The panel view is built when the menu opens and released when it closes,
         // so the SwiftUI view graph only occupies memory while it is visible.
         menu.addItem(panelItem)
-        menu.addItem(.separator())
         let settings = NSMenuItem(title: "Settings…", action: #selector(settingsAction), keyEquivalent: ",")
         settings.target = self
         menu.addItem(settings)
         let quit = NSMenuItem(title: "Quit SoundSticks", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quit)
         menu.delegate = self
+        // The menu is attached on click (see statusItemClicked) so the app can activate *before*
+        // menu tracking starts — activation requested from inside menuWillOpen is ignored.
+        item.button?.target = self
+        item.button?.action = #selector(statusItemClicked)
+        item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
+    }
+
+    @objc private func statusItemClicked() {
+        guard let item = statusItem else { return }
+        // Activate while the menu is open so the panel's controls draw in their active (tinted) state.
+        if !NSApp.isActive {
+            previousApp = NSWorkspace.shared.frontmostApplication
+            NSApp.activate(ignoringOtherApps: true)
+        }
         item.menu = menu
+        item.button?.performClick(nil)  // blocks until the menu closes
+        item.menu = nil
     }
 
     @objc private func settingsAction() { openSettings() }
 
     func openSettings() {
+        openingSettings = true
         menu.cancelTracking()
         // Accessory (LSUIElement) app: activate first so the Settings window comes to the front.
         NSApp.activate()
@@ -81,10 +100,25 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         MainActor.assumeIsolated {
             isMenuOpen = false
             app.model.panelClosed()
+            // Give focus back unless a menu item (Settings…) needs us to stay active.
+            // The item's action runs after this callback, hence the short delay.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+                guard let self, !self.isMenuOpen else { return }
+                let previous = self.previousApp
+                self.previousApp = nil
+                if self.openingSettings {
+                    self.openingSettings = false
+                    return
+                }
+                guard let previous, !previous.isTerminated, NSApp.isActive else { return }
+                NSApp.yieldActivation(to: previous)
+                previous.activate()
+            }
             // Release after menu tracking fully unwinds.
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.isMenuOpen else { return }
                 self.panelItem.view = nil
-            }        }
+            }
+        }
     }
 }

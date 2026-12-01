@@ -65,6 +65,10 @@ final class Automation {
     @ObservationIgnored private var wakeTask: Task<Void, Never>?
     /// Lights were switched off by us at sleep and should come back on wake (when no sun schedule applies).
     @ObservationIgnored private var restoreLightsOnWake = false
+    /// When the Mac last went to sleep; used to tell how long the speakers were left without audio.
+    @ObservationIgnored private var sleptAt: Date?
+    /// Woke up at the lock screen; the wake sequence waits until the password is entered.
+    @ObservationIgnored private var wakePendingUnlock = false
 
     init(model: SpeakerModel, prefs: Preferences) {
         self.model = model
@@ -75,13 +79,31 @@ final class Automation {
         prefs.onScheduleChange = { [weak self] in self?.reschedule() }
         power.onWillSleep = { [weak self] allow in
             Task { @MainActor in
+                self?.sleptAt = Date()
                 await self?.handleWillSleep()
                 allow()
             }
         }
         power.start()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.runWakeSequence(reason: "Mac woke up", delay: 2) }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // Nothing happens at the lock screen: the password field gets the Mac to itself.
+                if self.prefs.waitForUnlock, Self.isSessionLocked() {
+                    Log.info("Wake: waiting for login")
+                    self.wakeTask?.cancel()
+                    self.wakePendingUnlock = true
+                    return
+                }
+                self.finishWake(reason: "Mac woke up", delay: 2)
+            }
+        }
+        DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.screenIsUnlocked"), object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.wakePendingUnlock else { return }
+                self.wakePendingUnlock = false
+                self.finishWake(reason: "unlocked after wake", delay: 1)
+            }
         }
         NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reschedule() }
@@ -102,7 +124,21 @@ final class Automation {
         model.connection.disconnect()
     }
 
-    func runWakeSequence(reason: String, delay: TimeInterval) {
+    /// Wake sequence after sleep. Time spent at the lock screen counts as sleep: nothing played meanwhile.
+    private func finishWake(reason: String, delay: TimeInterval) {
+        wakePendingUnlock = false
+        let sleptFor = sleptAt.map { Date().timeIntervalSince($0) }
+        sleptAt = nil
+        runWakeSequence(reason: reason, delay: delay, sleptFor: sleptFor)
+    }
+
+    static func isSessionLocked() -> Bool {
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
+        return (session["CGSSessionScreenIsLocked"] as? Bool) ?? false
+    }
+
+    /// - Parameter sleptFor: how long the Mac slept, when known (wake from sleep).
+    func runWakeSequence(reason: String, delay: TimeInterval, sleptFor: TimeInterval? = nil) {
         wakeTask?.cancel()
         wakeTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
@@ -112,25 +148,36 @@ final class Automation {
                 var asleep = true
                 do {
                     let autoOff = try await model.fetchAutoOff()
-                    // "Never" reports 0/0; otherwise 0 seconds left means the speakers went to standby.
-                    asleep = autoOff.configured != 0 && autoOff.remaining == 0
-                    Log.info("Wake: auto-off configured=\(autoOff.configured) remaining=\(autoOff.remaining)")
+                    asleep = Self.speakersAsleep(configured: autoOff.configured, remaining: autoOff.remaining, sleptFor: sleptFor)
+                    let slept = sleptFor.map { " slept=\(Int($0))s" } ?? ""
+                    Log.info("Wake: auto-off configured=\(autoOff.configured) remaining=\(autoOff.remaining)\(slept) -> \(asleep ? "asleep" : "awake")")
                 } catch {
                     Log.info("Wake: state unknown (\(error.localizedDescription)), playing chime anyway")
                 }
                 guard !Task.isCancelled else { return }
                 if asleep {
                     await playChime()
-                    lastWakeNote = "Woke speakers (\(reason)) at \(Date().formatted(date: .omitted, time: .shortened))"
+                    lastWakeNote = "\(Date().formatted(date: .omitted, time: .shortened)) · woke speakers (\(reason))"
                     try? await Task.sleep(nanoseconds: 1_500_000_000)
                 } else {
-                    lastWakeNote = "Speakers already awake (\(reason)) at \(Date().formatted(date: .omitted, time: .shortened))"
+                    lastWakeNote = "\(Date().formatted(date: .omitted, time: .shortened)) · already awake (\(reason))"
                 }
             }
             guard !Task.isCancelled else { return }
             reschedule()
             applySunState(reason: reason)
         }
+    }
+
+    /// "Never" reports 0/0. Otherwise the speakers are in standby when:
+    /// - 0 seconds are left;
+    /// - more seconds are left than configured — seen after a long standby (e.g. 6774 of 3600), not a countdown;
+    /// - the Mac slept longer than the auto-off time: nothing played meanwhile, so the timer must have run out.
+    static func speakersAsleep(configured: Int, remaining: Int, sleptFor: TimeInterval?) -> Bool {
+        guard configured != 0 else { return false }
+        if remaining == 0 || remaining > configured { return true }
+        if let sleptFor, sleptFor >= Double(configured) { return true }
+        return false
     }
 
     func playChime() async {
@@ -191,7 +238,7 @@ final class Automation {
             return
         }
         let time = next.0.formatted(date: Calendar.current.isDateInToday(next.0) ? .omitted : .abbreviated, time: .shortened)
-        nextEventDescription = next.1 ? "Lights on at \(time)" : "Lights off at \(time)"
+        nextEventDescription = next.1 ? "Turns on at \(time)" : "Turns off at \(time)"
         let t = Timer(fire: next.0.addingTimeInterval(1), interval: 0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.applySunState(reason: next.1 ? "sunset" : "sunrise")

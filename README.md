@@ -8,7 +8,7 @@ Unofficial. Not affiliated with HARMAN.
 
 ## Features
 
-- **Lights** — on/off, the 6 official themes (Ocean, Aurora, Blossom, Sunrise, Fireplace, Static),
+- **Lights** — on/off, the 6 official themes (Ocean, Aurora, Blossom, Sunrise, Fireplace, Solid),
   per-theme colour picker, brightness, animation speed
 - **Sound** — hardware volume, 7-band EQ (same ±6 dB scale as the official app)
 - **Speaker settings** — auto-off timer, feedback tone, Bluetooth name

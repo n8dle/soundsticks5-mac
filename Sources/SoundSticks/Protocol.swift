@@ -116,7 +116,7 @@ enum LightTheme: UInt8, CaseIterable, Identifiable {
         case .blossom: "Blossom"
         case .sunrise: "Sunrise"
         case .fireplace: "Fireplace"
-        case .staticLight: "Static"
+        case .staticLight: "Solid"
         }
     }
 
@@ -131,15 +131,28 @@ enum LightTheme: UInt8, CaseIterable, Identifiable {
         }
     }
 
-    /// Approximate colour range of the theme's "color" slider (0 → 100).
+    /// Colour range of the theme's "color" slider (0 → 100), sampled from the official app.
     var sliderHex: [UInt32] {
         switch self {
-        case .ocean: [0x06DFBE, 0x37ACFF, 0x5B32FF]
-        case .aurora: [0x42EA66, 0x0E8ED9]
-        case .blossom: [0xD786C5, 0x8C53E8]
-        case .sunrise: [0xFF5359, 0xF7A86B, 0xEBCC6C, 0xE1ED6E]
-        case .fireplace: [0xE7BA5A, 0xF64302]
-        case .staticLight: [0xFFE9C9, 0xF5C96A, 0x8FEA7F, 0x66B9F2, 0xD36BE5, 0xF075A2]
+        case .ocean: [0x00E0CB, 0x2AC7F0, 0x5495FF, 0x6E57FC]
+        case .aurora: [0x49E87A, 0x2CC8A9, 0x00A2DE]
+        case .blossom: [0xDF9BCE, 0xC287DC, 0x9E71EC]
+        case .sunrise: [0xFF5A5A, 0xFC9C76, 0xF5C17C, 0xEDD97D, 0xE7EB81]
+        case .fireplace: [0xEDC36B, 0xF0A14A, 0xF57720, 0xF76000]
+        case .staticLight: [0xFCF7E9, 0xF6E7AB, 0xE6DD7D, 0x97EB8F, 0x6BE988, 0x99EAF3, 0x64B2F0,
+                            0x8691EC, 0xA888E5, 0xE889CC, 0xF7AABD, 0xFAD7D5]
+        }
+    }
+
+    /// Theme tile colours sampled from the official app: top → bottom with a light glow in the middle.
+    var tileHex: (top: UInt32, glow: UInt32, bottom: UInt32) {
+        switch self {
+        case .ocean: (0x0095B8, 0x9DDCF8, 0x00466A)
+        case .aurora: (0x00C0B4, 0x5CF0A0, 0x004136)
+        case .blossom: (0xB48BA6, 0xF8CFEE, 0x36193C)
+        case .sunrise: (0x89B3D3, 0xF5EBA0, 0xD29A2D)
+        case .fireplace: (0x6F1B02, 0xFFC640, 0xC88500)
+        case .staticLight: (0xA4C1C8, 0xD3EBEE, 0x75999F)
         }
     }
 }
