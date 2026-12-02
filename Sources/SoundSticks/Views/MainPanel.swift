@@ -146,7 +146,7 @@ struct MainPanel: View {
     private func themeTile(_ t: LightTheme, selected: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)  // squircle
         return Button { model.selectTheme(t) } label: {
-            t.tileBackground
+            t.tileBackground(color: model.state.colors[t])
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(.black.opacity(0.12)))  // same faint edge as the slider tracks
                 .frame(height: 36)

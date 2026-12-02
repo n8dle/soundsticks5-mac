@@ -5,6 +5,10 @@ extension Color {
     init(hex: UInt32) {
         self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
+
+    init(_ rgb: SIMD3<Double>) {
+        self.init(red: rgb.x, green: rgb.y, blue: rgb.z)
+    }
 }
 
 extension LightTheme {
@@ -12,14 +16,29 @@ extension LightTheme {
         LinearGradient(colors: sliderHex.map(Color.init(hex:)), startPoint: .leading, endPoint: .trailing)
     }
 
+    /// Colour of the theme's slider at a 0…100 position (linear between the sampled stops).
+    func sliderColor(at position: Int) -> SIMD3<Double> {
+        let stops = sliderHex.map { SIMD3(Double(($0 >> 16) & 0xFF), Double(($0 >> 8) & 0xFF), Double($0 & 0xFF)) / 255 }
+        let t = Double(min(100, max(0, position))) / 100 * Double(stops.count - 1)
+        let i = min(Int(t), stops.count - 2)
+        return stops[i] + (stops[i + 1] - stops[i]) * (t - Double(i))
+    }
+
     /// Tile background: vertical gradient with an elliptical glow behind the label.
-    var tileBackground: some View {
+    /// Solid follows the chosen colour: it glows in that colour, with darker top and bottom edges
+    /// in the same proportions as the official tile.
+    func tileBackground(color: Int?) -> some View {
         let c = tileHex
+        var top = Color(hex: c.top), glow = Color(hex: c.glow), bottom = Color(hex: c.bottom)
+        if self == .staticLight, let color {
+            let rgb = sliderColor(at: color)
+            (top, glow, bottom) = (Color(rgb * 0.78), Color(rgb), Color(rgb * 0.6))
+        }
         return ZStack {
-            LinearGradient(colors: [Color(hex: c.top), Color(hex: c.bottom)], startPoint: .top, endPoint: .bottom)
-            EllipticalGradient(stops: [.init(color: Color(hex: c.glow), location: 0),
-                                       .init(color: Color(hex: c.glow).opacity(0.85), location: 0.35),
-                                       .init(color: Color(hex: c.glow).opacity(0), location: 1)],
+            LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)
+            EllipticalGradient(stops: [.init(color: glow, location: 0),
+                                       .init(color: glow.opacity(0.85), location: 0.35),
+                                       .init(color: glow.opacity(0), location: 1)],
                                center: UnitPoint(x: 0.5, y: 0.55), endRadiusFraction: 0.75)
         }
     }
