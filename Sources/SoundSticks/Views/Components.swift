@@ -56,13 +56,14 @@ struct GradientSlider<Track: ShapeStyle>: View {
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
-            // Knob matches the system slider at regular size on macOS 26: a 20×16 pt capsule.
+            // Matches the system slider at regular size on macOS 26: 16 pt tall, a 6 pt track
+            // and a 20×16 pt capsule knob.
             let knob: CGFloat = 20
             let shown = dragValue ?? Double(value)
             let x = (width - knob) * shown / 100
             ZStack(alignment: .leading) {
                 Capsule().fill(track)
-                    .frame(height: 8)
+                    .frame(height: 6)
                     .overlay(Capsule().strokeBorder(.black.opacity(0.12)))
                 Capsule()
                     .fill(.white)
@@ -86,7 +87,7 @@ struct GradientSlider<Track: ShapeStyle>: View {
                     }
             )
         }
-        .frame(height: 22)
+        .frame(height: 16)
         .opacity(enabled ? 1 : 0.4)
         .allowsHitTesting(enabled)
     }

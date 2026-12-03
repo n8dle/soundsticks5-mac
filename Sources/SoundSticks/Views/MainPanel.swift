@@ -175,7 +175,8 @@ struct MainPanel: View {
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
-        .padding(.bottom, -7)
+        .frame(height: 18)
+        .padding(.bottom, -5)  // same title-to-slider gap as the Ambilight panel
     }
 
     // MARK: EQ
