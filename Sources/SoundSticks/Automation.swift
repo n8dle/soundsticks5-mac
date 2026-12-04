@@ -69,6 +69,8 @@ final class Automation {
     @ObservationIgnored private var sleptAt: Date?
     /// Woke up at the lock screen; the wake sequence waits until the password is entered.
     @ObservationIgnored private var wakePendingUnlock = false
+    /// From sleep until the full wake. Background (dark) wakes in between still run our timers.
+    @ObservationIgnored private var isAsleep = false
 
     init(model: SpeakerModel, prefs: Preferences) {
         self.model = model
@@ -80,6 +82,7 @@ final class Automation {
         power.onWillSleep = { [weak self] allow in
             Task { @MainActor in
                 self?.sleptAt = Date()
+                self?.isAsleep = true
                 await self?.handleWillSleep()
                 allow()
             }
@@ -88,6 +91,7 @@ final class Automation {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                self.isAsleep = false
                 // Nothing happens at the lock screen: the password field gets the Mac to itself.
                 if self.prefs.waitForUnlock, Self.isSessionLocked() {
                     Log.info("Wake: waiting for login")
@@ -241,8 +245,13 @@ final class Automation {
         nextEventDescription = next.1 ? "Turns on at \(time)" : "Turns off at \(time)"
         let t = Timer(fire: next.0.addingTimeInterval(1), interval: 0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.applySunState(reason: next.1 ? "sunset" : "sunrise")
-                self?.reschedule()
+                guard let self else { return }
+                // A background wake of a sleeping Mac must not switch on the lights we switched off
+                // for sleep; the full wake applies the schedule instead.
+                if !(next.1 && self.isAsleep && self.prefs.lightsOffOnSleep) {
+                    self.applySunState(reason: next.1 ? "sunset" : "sunrise")
+                }
+                self.reschedule()
             }
         }
         t.tolerance = 30
